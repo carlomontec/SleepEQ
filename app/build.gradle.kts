@@ -1,7 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use(::load)
+    }
+}
+val lastFmApiKey: String = localProps.getProperty("lastfm.apiKey", "").trim()
+val lastFmApiSecret: String = localProps.getProperty("lastfm.apiSecret", "").trim()
 
 android {
     namespace = "com.carlomontec.sleepeq"
@@ -13,6 +24,9 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+
+        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
+        buildConfigField("String", "LASTFM_API_SECRET", "\"$lastFmApiSecret\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -35,6 +49,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

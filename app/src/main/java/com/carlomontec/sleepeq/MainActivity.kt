@@ -129,8 +129,8 @@ class MainActivity : ComponentActivity() {
                     onDisconnectLastFm = {
                         ScrobbleTracker.disconnect()
                     },
-                    initialApiKey = ScrobbleTracker.getCredentials().apiKey,
-                    initialApiSecret = ScrobbleTracker.getCredentials().apiSecret,
+                    initialApiKey = ScrobbleTracker.getCredentials().apiKey.ifBlank { BuildConfig.LASTFM_API_KEY },
+                    initialApiSecret = ScrobbleTracker.getCredentials().apiSecret.ifBlank { BuildConfig.LASTFM_API_SECRET },
                     initialUsername = ScrobbleTracker.getCredentials().username
                 )
             }
