@@ -7,15 +7,19 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.carlomontec.sleepeq.MainActivity
 import com.carlomontec.sleepeq.R
 import com.carlomontec.sleepeq.audio.MicAudioEngine
 import com.carlomontec.sleepeq.scrobble.ScrobbleTracker
+import com.carlomontec.sleepeq.sync.FadeSyncBus
+import com.carlomontec.sleepeq.sync.FadeSyncReceiver
 
 /**
  * Foreground service that keeps the microphone visualizer (and future Last.fm scrobbler)
@@ -24,6 +28,8 @@ import com.carlomontec.sleepeq.scrobble.ScrobbleTracker
 class KeepAliveService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private val fadeSyncReceiver = FadeSyncReceiver()
+    private var receiverRegistered = false
 
     override fun onCreate() {
         super.onCreate()
@@ -32,6 +38,19 @@ class KeepAliveService : Service() {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SleepEQ::VisualizerLock").apply {
             setReferenceCounted(false)
         }
+        registerFadeReceiver()
+    }
+
+    private fun registerFadeReceiver() {
+        if (receiverRegistered) return
+        val filter = IntentFilter(FadeSyncBus.ACTION_FADE_PROGRESS)
+        ContextCompat.registerReceiver(
+            this,
+            fadeSyncReceiver,
+            filter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        receiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,6 +82,10 @@ class KeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        if (receiverRegistered) {
+            runCatching { unregisterReceiver(fadeSyncReceiver) }
+            receiverRegistered = false
+        }
         MicAudioEngine.stop()
         ScrobbleTracker.stop()
         releaseWakeLock()

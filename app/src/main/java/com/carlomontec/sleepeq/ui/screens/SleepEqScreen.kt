@@ -1,6 +1,8 @@
 package com.carlomontec.sleepeq.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -44,6 +46,8 @@ import com.carlomontec.sleepeq.audio.AudioFrame
 import com.carlomontec.sleepeq.data.VisualizerSettings
 import com.carlomontec.sleepeq.media.NowPlayingState
 import com.carlomontec.sleepeq.scrobble.ScrobbleUiStatus
+import com.carlomontec.sleepeq.sync.FadeSyncState
+import com.carlomontec.sleepeq.sync.SyncFadePhase
 import com.carlomontec.sleepeq.ui.theme.OledBlack
 import com.carlomontec.sleepeq.ui.theme.SleepPalettes
 import com.carlomontec.sleepeq.ui.visualizer.VisualizerRegistry
@@ -54,9 +58,11 @@ fun SleepEqScreen(
     nowPlaying: NowPlayingState,
     settings: VisualizerSettings,
     scrobbleStatus: ScrobbleUiStatus,
+    fadeSync: FadeSyncState,
     hasMicPermission: Boolean,
     hasListenerAccess: Boolean,
     onSettingsChange: (VisualizerSettings) -> Unit,
+    onOpenVolumeFader: () -> Unit,
     onRequestMicPermission: () -> Unit,
     onOpenListenerSettings: () -> Unit,
     onToggleScrobble: () -> Unit,
@@ -77,10 +83,30 @@ fun SleepEqScreen(
 
     val palette = SleepPalettes.byId(settings.paletteId)
     val renderer = VisualizerRegistry.byId(settings.styleId)
-    val accent = palette.swatchColor(settings.saturation, settings.intensity)
-    val softTextColor = palette.adjusted(palette.high, settings.saturation * 0.6f, settings.intensity)
-        .copy(alpha = 0.78f)
-    val dimTextColor = softTextColor.copy(alpha = 0.45f)
+    val rawFadeFactor = when (fadeSync.phase) {
+        SyncFadePhase.FADING -> fadeSync.factor
+        SyncFadePhase.COMPLETED -> 0f
+        else -> 1f
+    }
+    val smoothFadeFactor by animateFloatAsState(
+        targetValue = rawFadeFactor,
+        animationSpec = tween(durationMillis = 800),
+        label = "fadeFactor"
+    )
+    val effectiveSettings = settings.copy(
+        intensity = (settings.intensity * smoothFadeFactor).coerceIn(0f, 1f),
+        saturation = (settings.saturation * smoothFadeFactor).coerceIn(0f, 1f)
+    )
+    val accent = palette.swatchColor(effectiveSettings.saturation, effectiveSettings.intensity)
+    val softTextColor = palette.adjusted(palette.high, effectiveSettings.saturation * 0.6f, effectiveSettings.intensity)
+        .copy(alpha = (0.78f * smoothFadeFactor).coerceIn(0f, 0.78f))
+    val dimTextColor = softTextColor.copy(alpha = (0.45f * smoothFadeFactor).coerceIn(0f, 0.45f))
+
+    val smoothTimeFraction by animateFloatAsState(
+        targetValue = fadeSync.timeFraction,
+        animationSpec = tween(durationMillis = 900),
+        label = "fadeTimer"
+    )
 
     Box(
         modifier = Modifier
@@ -91,11 +117,11 @@ fun SleepEqScreen(
                 indication = null
             ) { controlsVisible = !controlsVisible }
     ) {
-        // Active modular visualizer canvas
+        // Active modular visualizer canvas (fades smoothly to zero with VolumeFader)
         renderer.Render(
             frame = frame,
             palette = palette,
-            settings = settings,
+            settings = effectiveSettings,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -206,7 +232,7 @@ fun SleepEqScreen(
                     Text(
                         text = if (settings.showMirrorReflection) "reflect: on" else "reflect: off",
                         style = MaterialTheme.typography.labelSmall,
-                        color = dimTextColor,
+                        color = Color(0xFF9A9A9A),
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
@@ -214,6 +240,16 @@ fun SleepEqScreen(
                                     settings.copy(showMirrorReflection = !settings.showMirrorReflection)
                                 )
                             }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+
+                    Text(
+                        text = "fade",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.swatchColor(),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenVolumeFader() }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -301,6 +337,30 @@ fun SleepEqScreen(
                             .padding(top = 2.dp)
                     )
                 }
+            }
+        }
+
+        // Whisper-thin bottom timer bar synced to VolumeFader
+        if (fadeSync.isActive && smoothTimeFraction > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(Color(0xFF141414))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(smoothTimeFraction)
+                        .height(3.dp)
+                        .background(
+                            palette.adjusted(
+                                palette.mid,
+                                effectiveSettings.saturation.coerceAtLeast(0.15f),
+                                (effectiveSettings.intensity).coerceAtLeast(0.22f)
+                            )
+                        )
+                )
             }
         }
     }

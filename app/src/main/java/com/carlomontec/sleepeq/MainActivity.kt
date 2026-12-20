@@ -10,6 +10,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,8 @@ import com.carlomontec.sleepeq.media.NowPlayingBus
 import com.carlomontec.sleepeq.scrobble.LastFmResult
 import com.carlomontec.sleepeq.scrobble.ScrobbleTracker
 import com.carlomontec.sleepeq.service.KeepAliveService
+import com.carlomontec.sleepeq.sync.FadeSyncBus
+import com.carlomontec.sleepeq.sync.SyncFadePhase
 import com.carlomontec.sleepeq.ui.screens.SleepEqScreen
 import com.carlomontec.sleepeq.ui.theme.SleepEqTheme
 import kotlinx.coroutines.launch
@@ -86,19 +89,41 @@ class MainActivity : ComponentActivity() {
                 val frame by MicAudioEngine.frames.collectAsState()
                 val nowPlaying by NowPlayingBus.state.collectAsState()
                 val scrobbleStatus by ScrobbleTracker.status.collectAsState()
+                val fadeSync by FadeSyncBus.state.collectAsState()
                 val uiScope = rememberCoroutineScope()
+
+                val effectiveBrightness = when (fadeSync.phase) {
+                    SyncFadePhase.FADING -> (settingsState.screenBrightness * fadeSync.factor).coerceAtLeast(0.01f)
+                    SyncFadePhase.COMPLETED -> 0.01f
+                    else -> settingsState.screenBrightness
+                }
+                LaunchedEffect(effectiveBrightness) {
+                    applyWindowBrightness(effectiveBrightness)
+                }
 
                 SleepEqScreen(
                     frame = frame,
                     nowPlaying = nowPlaying,
                     settings = settingsState,
                     scrobbleStatus = scrobbleStatus,
+                    fadeSync = fadeSync,
                     hasMicPermission = hasMicPermission,
                     hasListenerAccess = hasListenerAccess,
                     onSettingsChange = { updated ->
                         settingsState = updated
                         prefs.save(updated)
-                        applyWindowBrightness(updated.screenBrightness)
+                        if (fadeSync.phase == SyncFadePhase.IDLE || fadeSync.phase == SyncFadePhase.HOLDING) {
+                            applyWindowBrightness(updated.screenBrightness)
+                        }
+                    },
+                    onOpenVolumeFader = {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(
+                            FadeSyncBus.VOLUME_FADER_PACKAGE
+                        )
+                        if (launchIntent != null) {
+                            FadeSyncBus.reset()
+                            startActivity(launchIntent)
+                        }
                     },
                     onRequestMicPermission = {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
