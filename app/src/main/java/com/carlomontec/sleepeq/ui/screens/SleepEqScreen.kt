@@ -1,0 +1,492 @@
+package com.carlomontec.sleepeq.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.carlomontec.sleepeq.audio.AudioFrame
+import com.carlomontec.sleepeq.data.VisualizerSettings
+import com.carlomontec.sleepeq.media.NowPlayingState
+import com.carlomontec.sleepeq.scrobble.ScrobbleUiStatus
+import com.carlomontec.sleepeq.ui.theme.OledBlack
+import com.carlomontec.sleepeq.ui.theme.SleepPalettes
+import com.carlomontec.sleepeq.ui.visualizer.VisualizerRegistry
+
+@Composable
+fun SleepEqScreen(
+    frame: AudioFrame,
+    nowPlaying: NowPlayingState,
+    settings: VisualizerSettings,
+    scrobbleStatus: ScrobbleUiStatus,
+    hasMicPermission: Boolean,
+    hasListenerAccess: Boolean,
+    onSettingsChange: (VisualizerSettings) -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onOpenListenerSettings: () -> Unit,
+    onToggleScrobble: () -> Unit,
+    onConnectLastFm: (
+        apiKey: String,
+        apiSecret: String,
+        username: String,
+        password: String,
+        onResult: (Boolean, String?) -> Unit
+    ) -> Unit,
+    onDisconnectLastFm: () -> Unit,
+    initialApiKey: String,
+    initialApiSecret: String,
+    initialUsername: String
+) {
+    var controlsVisible by remember { mutableStateOf(false) }
+    var showLastFmDialog by remember { mutableStateOf(false) }
+
+    val palette = SleepPalettes.byId(settings.paletteId)
+    val renderer = VisualizerRegistry.byId(settings.styleId)
+    val accent = palette.swatchColor(settings.saturation, settings.intensity)
+    val softTextColor = palette.adjusted(palette.high, settings.saturation * 0.6f, settings.intensity)
+        .copy(alpha = 0.78f)
+    val dimTextColor = softTextColor.copy(alpha = 0.45f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledBlack)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { controlsVisible = !controlsVisible }
+    ) {
+        // Active modular visualizer canvas
+        renderer.Render(
+            frame = frame,
+            palette = palette,
+            settings = settings,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Minimal song + artist readout (Tidal or active media player)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp, start = 28.dp, end = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (nowPlaying.hasTrack) {
+                Text(
+                    text = nowPlaying.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = softTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                if (nowPlaying.artist.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = nowPlaying.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = dimTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else if (!hasListenerAccess) {
+                Text(
+                    text = "tap to connect song title",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = dimTextColor,
+                    modifier = Modifier.clickable { onOpenListenerSettings() }
+                )
+            }
+        }
+
+        // Mic permission prompt only if missing
+        if (!hasMicPermission) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF141414))
+                    .border(1.dp, palette.mid.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .clickable { onRequestMicPermission() }
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = "enable microphone",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = softTextColor
+                )
+            }
+        }
+
+        // Subtle tap-to-reveal sleep controls
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xD90B0B0B))
+                    .border(1.dp, Color(0xFF222222), RoundedCornerShape(22.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Palette swatches + reflection toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SleepPalettes.all.forEach { p ->
+                            val selected = p.id == settings.paletteId
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(p.swatchColor())
+                                    .border(
+                                        width = if (selected) 2.dp else 0.dp,
+                                        color = if (selected) Color.White.copy(alpha = 0.8f) else Color.Transparent,
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        onSettingsChange(settings.copy(paletteId = p.id))
+                                    }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (settings.showMirrorReflection) "reflect: on" else "reflect: off",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = dimTextColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onSettingsChange(
+                                    settings.copy(showMirrorReflection = !settings.showMirrorReflection)
+                                )
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                LabeledSlider(
+                    label = "color intensity",
+                    value = settings.intensity,
+                    accent = accent,
+                    onValueChange = { onSettingsChange(settings.copy(intensity = it)) }
+                )
+
+                LabeledSlider(
+                    label = "saturation",
+                    value = settings.saturation,
+                    accent = accent,
+                    onValueChange = { onSettingsChange(settings.copy(saturation = it)) }
+                )
+
+                LabeledSlider(
+                    label = "screen brightness",
+                    value = settings.screenBrightness,
+                    accent = accent,
+                    onValueChange = { onSettingsChange(settings.copy(screenBrightness = it)) }
+                )
+
+                // Minimal Last.fm scrobbler row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val statusLabel = when {
+                        !scrobbleStatus.isConnected -> "last.fm: not connected"
+                        !scrobbleStatus.enabled -> "last.fm: paused"
+                        scrobbleStatus.queuedCount > 0 ->
+                            "last.fm: ${scrobbleStatus.scrobbledCount} ok · ${scrobbleStatus.queuedCount} queued"
+                        else -> "last.fm: ${scrobbleStatus.username} (${scrobbleStatus.scrobbledCount})"
+                    }
+
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (scrobbleStatus.isConnected && scrobbleStatus.enabled) accent else dimTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showLastFmDialog = true }
+                            .padding(vertical = 4.dp)
+                    )
+
+                    if (scrobbleStatus.isConnected) {
+                        Text(
+                            text = if (scrobbleStatus.enabled) "pause" else "resume",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = softTextColor,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onToggleScrobble() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "connect",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = softTextColor,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showLastFmDialog = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                if (!hasListenerAccess) {
+                    Text(
+                        text = "song reader off — tap to grant notification access",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accent.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .clickable { onOpenListenerSettings() }
+                            .padding(top = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLastFmDialog) {
+        LastFmDialog(
+            isConnected = scrobbleStatus.isConnected,
+            connectedUser = scrobbleStatus.username,
+            accent = accent,
+            initialApiKey = initialApiKey,
+            initialApiSecret = initialApiSecret,
+            initialUsername = initialUsername,
+            onDismiss = { showLastFmDialog = false },
+            onDisconnect = {
+                onDisconnectLastFm()
+                showLastFmDialog = false
+            },
+            onConnect = { key, secret, user, pass, onDone ->
+                onConnectLastFm(key, secret, user, pass) { ok, err ->
+                    onDone(ok, err)
+                    if (ok) showLastFmDialog = false
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LastFmDialog(
+    isConnected: Boolean,
+    connectedUser: String,
+    accent: Color,
+    initialApiKey: String,
+    initialApiSecret: String,
+    initialUsername: String,
+    onDismiss: () -> Unit,
+    onDisconnect: () -> Unit,
+    onConnect: (
+        apiKey: String,
+        apiSecret: String,
+        username: String,
+        password: String,
+        onDone: (Boolean, String?) -> Unit
+    ) -> Unit
+) {
+    var apiKey by remember { mutableStateOf(initialApiKey) }
+    var apiSecret by remember { mutableStateOf(initialApiSecret) }
+    var username by remember { mutableStateOf(initialUsername) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accent,
+        unfocusedBorderColor = Color(0xFF333333),
+        focusedTextColor = Color(0xFFE0E0E0),
+        unfocusedTextColor = Color(0xFFC0C0C0),
+        focusedLabelColor = accent,
+        unfocusedLabelColor = Color(0xFF888888),
+        cursorColor = accent
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0E0E0E),
+        titleContentColor = Color(0xFFE0E0E0),
+        title = {
+            Text(
+                text = if (isConnected) "Last.fm ($connectedUser)" else "Connect Last.fm",
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Uses your free Last.fm API key & secret (last.fm/api/account/create). Your password is exchanged once for a session key and never stored.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF888888)
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("API Key") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = apiSecret,
+                    onValueChange = { apiSecret = it },
+                    label = { Text("API Secret") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!errorMsg.isNullOrBlank()) {
+                    Text(
+                        text = errorMsg!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE57373)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && apiKey.isNotBlank() && apiSecret.isNotBlank() &&
+                    username.isNotBlank() && password.isNotBlank(),
+                onClick = {
+                    busy = true
+                    errorMsg = null
+                    onConnect(apiKey, apiSecret, username, password) { ok, err ->
+                        busy = false
+                        if (!ok) errorMsg = err ?: "Could not connect"
+                    }
+                }
+            ) {
+                Text(if (busy) "connecting..." else "connect", color = accent)
+            }
+        },
+        dismissButton = {
+            Row {
+                if (isConnected) {
+                    TextButton(onClick = onDisconnect) {
+                        Text("disconnect", color = Color(0xFFE57373))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("close", color = Color(0xFF9A9A9A))
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun LabeledSlider(
+    label: String,
+    value: Float,
+    accent: Color,
+    onValueChange: (Float) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF9A9A9A)
+            )
+            Text(
+                text = "${(value * 100).toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF707070)
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = 0.05f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = accent,
+                activeTrackColor = accent.copy(alpha = 0.8f),
+                inactiveTrackColor = Color(0xFF222222)
+            ),
+            modifier = Modifier.height(28.dp)
+        )
+    }
+}
