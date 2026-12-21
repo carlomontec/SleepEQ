@@ -23,9 +23,9 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Calming low-spatial-frequency Organic Wave visualizer:
- * Three soft overlapping sine contours drifting slowly on pure #000000 OLED,
- * gently lifted by smoothed bass, mid, and treble energy.
+ * Calming Organic Wave visualizer with fading ambient mist:
+ * Three thick, feathered sine contours floating over soft vertical smoke/mist gradients
+ * that dissolve cleanly into pure #000000 OLED.
  */
 class SoftWaveVisualizer : VisualizerRenderer {
     override val id: String = "soft_wave"
@@ -55,42 +55,72 @@ class SoftWaveVisualizer : VisualizerRenderer {
 
         Canvas(modifier = modifier.fillMaxSize()) {
             val centerY = size.height * 0.56f
-            val steps = 64
+            val mistBottomY = size.height * 0.94f
+            val steps = 72
 
             val layers = listOf(
-                Triple(frame.bass, lowColor.copy(alpha = 0.45f), 1.4f to 0f),
-                Triple(frame.mid, midColor.copy(alpha = 0.50f), 2.1f to 1.8f),
-                Triple(frame.treble, highColor.copy(alpha = 0.42f), 2.8f to 3.4f)
+                Triple(frame.bass, lowColor.copy(alpha = 0.65f), 1.4f to 0f),
+                Triple(frame.mid, midColor.copy(alpha = 0.70f), 2.1f to 1.8f),
+                Triple(frame.treble, highColor.copy(alpha = 0.60f), 2.8f to 3.4f)
             )
 
             layers.forEachIndexed { idx, (energy, color, freqAndOffset) ->
                 val (freq, phaseOffset) = freqAndOffset
-                val amplitude = size.height * (0.03f + energy * 0.085f)
-                val path = Path()
+                val amplitude = size.height * (0.045f + energy * 0.14f)
+                val linePath = Path()
+                val mistPath = Path()
+
                 for (i in 0..steps) {
                     val u = i.toFloat() / steps
                     val x = u * size.width
-                    // Smooth taper to zero at screen edges so waves float in pure OLED black
                     val envelope = sin(u * PI).toFloat()
                     val y = centerY + sin(u * freq * PI.toFloat() * 2f + phase + phaseOffset) *
                         amplitude * envelope
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    if (i == 0) {
+                        linePath.moveTo(x, y)
+                        mistPath.moveTo(x, y)
+                    } else {
+                        linePath.lineTo(x, y)
+                        mistPath.lineTo(x, y)
+                    }
                 }
 
-                // Soft feathered glow ribbon + crisp thin contour
+                // Close mist polygon down to fading OLED floor
+                mistPath.lineTo(size.width, mistBottomY)
+                mistPath.lineTo(0f, mistBottomY)
+                mistPath.close()
+
+                // Soft smoke/mist fill under each wave
+                val mistAlpha = (0.14f + energy * 0.12f).coerceIn(0f, 0.30f)
                 drawPath(
-                    path = path,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, color.copy(alpha = color.alpha * 0.35f), Color.Transparent)
-                    ),
-                    style = Stroke(width = (18f - idx * 3f).coerceAtLeast(8f), cap = StrokeCap.Round)
+                    path = mistPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            color.copy(alpha = mistAlpha),
+                            color.copy(alpha = mistAlpha * 0.42f),
+                            Color.Transparent
+                        ),
+                        startY = centerY - amplitude,
+                        endY = mistBottomY
+                    )
                 )
+
+                // Broad outer smoke halo stroke
                 drawPath(
-                    path = path,
+                    path = linePath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, color.copy(alpha = color.alpha * 0.28f), Color.Transparent)
+                    ),
+                    style = Stroke(width = (56f - idx * 8f).coerceAtLeast(32f), cap = StrokeCap.Round)
+                )
+
+                // Thick primary wave contour
+                drawPath(
+                    path = linePath,
                     brush = Brush.horizontalGradient(
                         colors = listOf(Color.Transparent, color, Color.Transparent)
                     ),
-                    style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                    style = Stroke(width = (11f - idx * 1.5f).coerceAtLeast(7f), cap = StrokeCap.Round)
                 )
             }
         }

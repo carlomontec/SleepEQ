@@ -1,5 +1,6 @@
 package com.carlomontec.sleepeq.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,13 +92,14 @@ fun SleepEqScreen(
     var controlsVisible by remember { mutableStateOf(false) }
     var showLastFmDialog by remember { mutableStateOf(false) }
 
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val basePalette = SleepPalettes.byId(settings.paletteId)
     val driftTransition = rememberInfiniteTransition(label = "colorDrift")
     val driftPhase by driftTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 60_000, easing = LinearEasing),
+            animation = tween(durationMillis = 45_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "driftPhase"
@@ -144,11 +148,15 @@ fun SleepEqScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Minimal song + artist readout (Tidal or active media player)
+        // Minimal song + artist readout (tighter top margin in landscape)
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 56.dp, start = 28.dp, end = 28.dp),
+                .padding(
+                    top = if (isLandscape) 22.dp else 56.dp,
+                    start = 28.dp,
+                    end = 28.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (nowPlaying.hasTrack) {
@@ -200,27 +208,34 @@ fun SleepEqScreen(
             }
         }
 
-        // Subtle tap-to-reveal sleep controls
+        // Subtle tap-to-reveal sleep controls (compact & centered in landscape)
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp, vertical = 28.dp)
+                .padding(
+                    horizontal = if (isLandscape) 32.dp else 20.dp,
+                    vertical = if (isLandscape) 16.dp else 28.dp
+                )
         ) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xD90B0B0B))
-                    .border(1.dp, Color(0xFF222222), RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xE00B0B0B))
+                    .border(1.dp, Color(0xFF222222), RoundedCornerShape(20.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {}
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(
+                        horizontal = 18.dp,
+                        vertical = if (isLandscape) 12.dp else 16.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)
             ) {
                 // Style switcher + drift & reflection toggles
                 Row(
@@ -315,19 +330,43 @@ fun SleepEqScreen(
                     }
                 }
 
-                LabeledSlider(
-                    label = "color intensity",
-                    value = settings.intensity,
-                    accent = accent,
-                    onValueChange = { onSettingsChange(settings.copy(intensity = it)) }
-                )
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            LabeledSlider(
+                                label = "color intensity",
+                                value = settings.intensity,
+                                accent = accent,
+                                onValueChange = { onSettingsChange(settings.copy(intensity = it)) }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            LabeledSlider(
+                                label = "saturation",
+                                value = settings.saturation,
+                                accent = accent,
+                                onValueChange = { onSettingsChange(settings.copy(saturation = it)) }
+                            )
+                        }
+                    }
+                } else {
+                    LabeledSlider(
+                        label = "color intensity",
+                        value = settings.intensity,
+                        accent = accent,
+                        onValueChange = { onSettingsChange(settings.copy(intensity = it)) }
+                    )
 
-                LabeledSlider(
-                    label = "saturation",
-                    value = settings.saturation,
-                    accent = accent,
-                    onValueChange = { onSettingsChange(settings.copy(saturation = it)) }
-                )
+                    LabeledSlider(
+                        label = "saturation",
+                        value = settings.saturation,
+                        accent = accent,
+                        onValueChange = { onSettingsChange(settings.copy(saturation = it)) }
+                    )
+                }
 
                 // Mic input selector (defaults to built-in mic even when USB audio out is active)
                 Row(

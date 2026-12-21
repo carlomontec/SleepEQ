@@ -27,7 +27,8 @@ object VisualizerRegistry {
     val styles: List<VisualizerRenderer> = listOf(
         EqBandsVisualizer(),
         BreathingOrbVisualizer(),
-        SoftWaveVisualizer()
+        SoftWaveVisualizer(),
+        SpectrogramVisualizer()
     )
 
     fun byId(id: String): VisualizerRenderer =
