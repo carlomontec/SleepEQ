@@ -1,7 +1,12 @@
 package com.carlomontec.sleepeq.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.carlomontec.sleepeq.audio.AudioFrame
+import com.carlomontec.sleepeq.audio.AudioInputOption
 import com.carlomontec.sleepeq.data.VisualizerSettings
 import com.carlomontec.sleepeq.media.NowPlayingState
 import com.carlomontec.sleepeq.scrobble.ScrobbleUiStatus
@@ -59,6 +65,8 @@ fun SleepEqScreen(
     settings: VisualizerSettings,
     scrobbleStatus: ScrobbleUiStatus,
     fadeSync: FadeSyncState,
+    availableInputs: List<AudioInputOption>,
+    activeInputLabel: String,
     hasMicPermission: Boolean,
     hasListenerAccess: Boolean,
     onSettingsChange: (VisualizerSettings) -> Unit,
@@ -81,7 +89,18 @@ fun SleepEqScreen(
     var controlsVisible by remember { mutableStateOf(false) }
     var showLastFmDialog by remember { mutableStateOf(false) }
 
-    val palette = SleepPalettes.byId(settings.paletteId)
+    val basePalette = SleepPalettes.byId(settings.paletteId)
+    val driftTransition = rememberInfiniteTransition(label = "colorDrift")
+    val driftPhase by driftTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 60_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "driftPhase"
+    )
+    val palette = if (settings.colorDriftEnabled) basePalette.drifted(driftPhase) else basePalette
     val renderer = VisualizerRegistry.byId(settings.styleId)
     val rawFadeFactor = when (fadeSync.phase) {
         SyncFadePhase.FADING -> fadeSync.factor
@@ -203,18 +222,68 @@ fun SleepEqScreen(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Palette swatches + reflection toggle
+                // Style switcher + drift & reflection toggles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VisualizerRegistry.styles.forEach { style ->
+                            val selected = style.id == settings.styleId
+                            Text(
+                                text = style.label.lowercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) accent else Color(0xFF888888),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) Color(0xFF1A1A1A) else Color.Transparent)
+                                    .clickable {
+                                        onSettingsChange(settings.copy(styleId = style.id))
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (settings.colorDriftEnabled) "drift: on" else "drift: off",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (settings.colorDriftEnabled) accent else Color(0xFF888888),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onSettingsChange(
+                                        settings.copy(colorDriftEnabled = !settings.colorDriftEnabled)
+                                    )
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            text = "fade",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = basePalette.swatchColor(),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpenVolumeFader() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                // Palette swatches + reflection toggle (when on EQ Bands)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SleepPalettes.all.forEach { p ->
                             val selected = p.id == settings.paletteId
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(22.dp)
                                     .clip(CircleShape)
                                     .background(p.swatchColor())
                                     .border(
@@ -229,29 +298,21 @@ fun SleepEqScreen(
                         }
                     }
 
-                    Text(
-                        text = if (settings.showMirrorReflection) "reflect: on" else "reflect: off",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF9A9A9A),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                onSettingsChange(
-                                    settings.copy(showMirrorReflection = !settings.showMirrorReflection)
-                                )
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-
-                    Text(
-                        text = "fade",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.swatchColor(),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onOpenVolumeFader() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    if (settings.styleId == "eq_bands") {
+                        Text(
+                            text = if (settings.showMirrorReflection) "reflect: on" else "reflect: off",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF9A9A9A),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onSettingsChange(
+                                        settings.copy(showMirrorReflection = !settings.showMirrorReflection)
+                                    )
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
                 }
 
                 LabeledSlider(
@@ -268,12 +329,37 @@ fun SleepEqScreen(
                     onValueChange = { onSettingsChange(settings.copy(saturation = it)) }
                 )
 
-                LabeledSlider(
-                    label = "screen brightness",
-                    value = settings.screenBrightness,
-                    accent = accent,
-                    onValueChange = { onSettingsChange(settings.copy(screenBrightness = it)) }
-                )
+                // Mic input selector (defaults to built-in mic even when USB audio out is active)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "input: $activeInputLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF9A9A9A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "switch",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = softTextColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val options = if (availableInputs.isNotEmpty()) availableInputs else return@clickable
+                                val idx = options.indexOfFirst { it.id == settings.audioInputId }
+                                val next = options[(idx + 1) % options.size]
+                                onSettingsChange(settings.copy(audioInputId = next.id))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
 
                 // Minimal Last.fm scrobbler row
                 Row(

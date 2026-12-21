@@ -7,8 +7,9 @@ data class VisualizerSettings(
     val styleId: String = "eq_bands",
     val intensity: Float = 0.65f,
     val saturation: Float = 0.55f,
-    val screenBrightness: Float = 0.25f,
-    val showMirrorReflection: Boolean = true
+    val showMirrorReflection: Boolean = true,
+    val colorDriftEnabled: Boolean = true,
+    val audioInputId: String = "builtin"
 )
 
 class SleepEqPreferences(context: Context) {
@@ -19,8 +20,9 @@ class SleepEqPreferences(context: Context) {
         styleId = prefs.getString("style_id", "eq_bands") ?: "eq_bands",
         intensity = prefs.getFloat("intensity", 0.65f),
         saturation = prefs.getFloat("saturation", 0.55f),
-        screenBrightness = prefs.getFloat("screen_brightness", 0.25f),
-        showMirrorReflection = prefs.getBoolean("show_reflection", true)
+        showMirrorReflection = prefs.getBoolean("show_reflection", true),
+        colorDriftEnabled = prefs.getBoolean("color_drift", true),
+        audioInputId = prefs.getString("audio_input_id", "builtin") ?: "builtin"
     )
 
     fun save(settings: VisualizerSettings) {
@@ -29,8 +31,9 @@ class SleepEqPreferences(context: Context) {
             .putString("style_id", settings.styleId)
             .putFloat("intensity", settings.intensity)
             .putFloat("saturation", settings.saturation)
-            .putFloat("screen_brightness", settings.screenBrightness)
             .putBoolean("show_reflection", settings.showMirrorReflection)
+            .putBoolean("color_drift", settings.colorDriftEnabled)
+            .putString("audio_input_id", settings.audioInputId)
             .apply()
     }
 }

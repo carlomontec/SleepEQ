@@ -10,7 +10,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +28,6 @@ import com.carlomontec.sleepeq.scrobble.LastFmResult
 import com.carlomontec.sleepeq.scrobble.ScrobbleTracker
 import com.carlomontec.sleepeq.service.KeepAliveService
 import com.carlomontec.sleepeq.sync.FadeSyncBus
-import com.carlomontec.sleepeq.sync.SyncFadePhase
 import com.carlomontec.sleepeq.ui.screens.SleepEqScreen
 import com.carlomontec.sleepeq.ui.theme.SleepEqTheme
 import kotlinx.coroutines.launch
@@ -59,10 +57,9 @@ class MainActivity : ComponentActivity() {
         settingsState = prefs.load()
         ScrobbleTracker.init(this)
 
-        // Keep screen on for nightstand OLED use + immersive fullscreen.
+        // Keep screen on for nightstand OLED use + immersive fullscreen (uses OS brightness).
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
-        applyWindowBrightness(settingsState.screenBrightness)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -87,19 +84,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             SleepEqTheme {
                 val frame by MicAudioEngine.frames.collectAsState()
+                val availableInputs by MicAudioEngine.availableInputs.collectAsState()
+                val activeInputLabel by MicAudioEngine.activeInputLabel.collectAsState()
                 val nowPlaying by NowPlayingBus.state.collectAsState()
                 val scrobbleStatus by ScrobbleTracker.status.collectAsState()
                 val fadeSync by FadeSyncBus.state.collectAsState()
                 val uiScope = rememberCoroutineScope()
-
-                val effectiveBrightness = when (fadeSync.phase) {
-                    SyncFadePhase.FADING -> (settingsState.screenBrightness * fadeSync.factor).coerceAtLeast(0.01f)
-                    SyncFadePhase.COMPLETED -> 0.01f
-                    else -> settingsState.screenBrightness
-                }
-                LaunchedEffect(effectiveBrightness) {
-                    applyWindowBrightness(effectiveBrightness)
-                }
 
                 SleepEqScreen(
                     frame = frame,
@@ -107,13 +97,16 @@ class MainActivity : ComponentActivity() {
                     settings = settingsState,
                     scrobbleStatus = scrobbleStatus,
                     fadeSync = fadeSync,
+                    availableInputs = availableInputs,
+                    activeInputLabel = activeInputLabel,
                     hasMicPermission = hasMicPermission,
                     hasListenerAccess = hasListenerAccess,
                     onSettingsChange = { updated ->
+                        val inputChanged = updated.audioInputId != settingsState.audioInputId
                         settingsState = updated
                         prefs.save(updated)
-                        if (fadeSync.phase == SyncFadePhase.IDLE || fadeSync.phase == SyncFadePhase.HOLDING) {
-                            applyWindowBrightness(updated.screenBrightness)
+                        if (inputChanged) {
+                            MicAudioEngine.setInput(this@MainActivity, updated.audioInputId)
                         }
                     },
                     onOpenVolumeFader = {
@@ -173,12 +166,6 @@ class MainActivity : ComponentActivity() {
         if (hasMicPermission) {
             KeepAliveService.start(this)
         }
-    }
-
-    private fun applyWindowBrightness(level: Float) {
-        val lp = window.attributes
-        lp.screenBrightness = level.coerceIn(0.01f, 1.0f)
-        window.attributes = lp
     }
 
     private fun applyImmersiveMode() {

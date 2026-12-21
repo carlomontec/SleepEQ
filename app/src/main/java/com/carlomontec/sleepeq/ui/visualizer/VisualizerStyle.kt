@@ -8,8 +8,7 @@ import com.carlomontec.sleepeq.ui.theme.SleepPalette
 
 /**
  * Contract for any visualizer style in SleepEQ.
- * Add new styles (e.g., Soft Wave, Radial Ring, Aurora, Particle Horizon)
- * by creating a renderer implementing this interface and adding it to [VisualizerRegistry].
+ * Add new styles by implementing this interface and adding it to [VisualizerRegistry].
  */
 interface VisualizerRenderer {
     val id: String
@@ -26,7 +25,9 @@ interface VisualizerRenderer {
 
 object VisualizerRegistry {
     val styles: List<VisualizerRenderer> = listOf(
-        EqBandsVisualizer()
+        EqBandsVisualizer(),
+        BreathingOrbVisualizer(),
+        SoftWaveVisualizer()
     )
 
     fun byId(id: String): VisualizerRenderer =

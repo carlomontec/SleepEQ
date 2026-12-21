@@ -25,8 +25,8 @@ android {
         versionCode = 2
         versionName = "0.2.0"
 
-        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
-        buildConfigField("String", "LASTFM_API_SECRET", "\"$lastFmApiSecret\"")
+        buildConfigField("String", "LASTFM_API_KEY", "\"\"")
+        buildConfigField("String", "LASTFM_API_SECRET", "\"\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -34,6 +34,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Only inject personal local.properties keys into local debug builds.
+            buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
+            buildConfigField("String", "LASTFM_API_SECRET", "\"$lastFmApiSecret\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.carlomontec.sleepeq.MainActivity
 import com.carlomontec.sleepeq.R
 import com.carlomontec.sleepeq.audio.MicAudioEngine
+import com.carlomontec.sleepeq.data.SleepEqPreferences
 import com.carlomontec.sleepeq.scrobble.ScrobbleTracker
 import com.carlomontec.sleepeq.sync.FadeSyncBus
 import com.carlomontec.sleepeq.sync.FadeSyncReceiver
@@ -76,7 +77,8 @@ class KeepAliveService : Service() {
         }
 
         wakeLock?.acquire(10 * 60 * 60 * 1000L) // up to 10h overnight
-        MicAudioEngine.start()
+        val savedInput = SleepEqPreferences(this).load().audioInputId
+        MicAudioEngine.start(this, savedInput)
         ScrobbleTracker.start(this)
         return START_STICKY
     }
